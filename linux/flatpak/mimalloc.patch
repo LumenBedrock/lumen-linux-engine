@@ -1,0 +1,45 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ebb3e54..0ed9772 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -83,9 +83,13 @@ if (USE_GAMECONTROLLERDB AND BUILD_CLIENT)
+ endif()
+ 
+ option(USE_SNMALLOC "Use the snmalloc allocator" OFF)
++option(USE_MIMALLOC "Use mimalloc for the whole process" ON)
+ option(USE_SDL3_AUDIO "Always use SDL audio" ON)
+ 
+ if (BUILD_CLIENT)
++    if (USE_MIMALLOC)
++        include(ext/mimalloc.cmake)
++    endif()
+     if (USE_SNMALLOC)
+         include(ext/snmalloc.cmake)
+     endif()
+diff --git a/ext/mimalloc.cmake b/ext/mimalloc.cmake
+new file mode 100644
+index 0000000..44abbc3
+--- /dev/null
++++ b/ext/mimalloc.cmake
+@@ -0,0 +1,21 @@
++include(FetchContent)
++
++set(MI_OVERRIDE ON CACHE BOOL "" FORCE)
++# as C, a failed operator new aborts the game instead of throwing std::bad_alloc
++set(MI_USE_CXX ON CACHE BOOL "" FORCE)
++set(MI_BUILD_OBJECT ON CACHE BOOL "" FORCE)
++set(MI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
++set(MI_BUILD_STATIC OFF CACHE BOOL "" FORCE)
++set(MI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
++
++FetchContent_Declare(
++        mimalloc_ext
++        URL "https://github.com/microsoft/mimalloc/archive/refs/tags/v2.2.4.tar.gz"
++        URL_HASH SHA256=754a98de5e2912fddbeaf24830f982b4540992f1bab4a0a8796ee118e0752bda
++)
++
++FetchContent_GetProperties(mimalloc_ext)
++if(NOT mimalloc_ext_POPULATED)
++  FetchContent_Populate(mimalloc_ext)
++  add_subdirectory(${mimalloc_ext_SOURCE_DIR} ${mimalloc_ext_BINARY_DIR} EXCLUDE_FROM_ALL)
++endif()

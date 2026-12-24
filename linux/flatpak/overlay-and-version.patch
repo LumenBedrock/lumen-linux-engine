@@ -1,0 +1,135 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5c50f36..67068e5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -69,6 +69,10 @@ if (ENABLE_ERROR_WINDOW)
+     target_compile_definitions(mcpelauncher-client PRIVATE MCPELAUNCHER_ENABLE_ERROR_WINDOW)
+ endif()
+ 
++if(USE_MIMALLOC)
++    # As an object file, so that its malloc replaces the one of libc for the engine, the game, mods and all host libraries
++    target_sources(mcpelauncher-client PRIVATE $<TARGET_OBJECTS:mimalloc-obj>)
++endif()
+ if(USE_SNMALLOC)
+     target_link_libraries(mcpelauncher-client PRIVATE snmalloc)
+     target_sources(mcpelauncher-client PRIVATE ${snmalloc_ext_SOURCE_DIR}/src/snmalloc/override/new.cc)
+diff --git a/src/imgui_ui.cpp b/src/imgui_ui.cpp
+index 3bf28d5..3d59bd3 100644
+--- a/src/imgui_ui.cpp
++++ b/src/imgui_ui.cpp
+@@ -36,6 +36,14 @@ static bool rmbLast = false;
+ 
+ static bool movingMode = false;
+ 
++static bool showMenuBar = true;
++static bool menuFocused = false;
++static bool showFilePicker = false;
++static bool show_demo_window = false;
++static bool show_confirm_popup = false;
++static bool show_about = false;
++static auto mouseOnY0Since = std::chrono::high_resolution_clock::now();
++
+ static ImFont* fontDefaultSize;
+ static ImFont* fontMediumSize;
+ static ImFont* fontLargeSize;
+@@ -467,8 +475,64 @@ static void CenterText(int x, int yPos, std::string text) {
+     ImGui::RenderTextWrapped(start, text.c_str(), NULL, 999);
+ }
+ 
++static bool isKeyDown(KeyCode key) {
++    return sharedInputState.keyDown[(int)key].load() != 0;
++}
++
++// True if a frame could show something or has to react to a key that opens the menubar
++static bool isOverlayActive(GameWindow* window) {
++    if(Settings::enable_menubar && showMenuBar) {
++        // ImGui rounds the position down, so everything from 0 to below 1 is its "y == 0"
++        float mouseY = sharedInputState.mousePosY.load();
++        if(!window->getFullscreen() || menuFocused || (mouseY >= 0.0f && mouseY < 1.0f)) {
++            return true;
++        }
++    }
++    if(Settings::menubarFocusKey == "alt" && (isKeyDown(KeyCode::LEFT_ALT) || isKeyDown(KeyCode::RIGHT_ALT)) ||
++       Settings::menubarFocusKey == "shift+m+p" && isKeyDown(KeyCode::LEFT_SHIFT)) {
++        return true;
++    }
++    if(canShowHud(Settings::enable_fps_hud) || canShowHud(Settings::enable_keystroke_hud)) {
++        return true;
++    }
++    if(showFilePicker || show_demo_window || show_confirm_popup || show_about || ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) {
++        return true;
++    }
++    std::unique_lock<std::mutex> lock(activeWindowsLock, std::try_to_lock);
++    return !lock.owns_lock() || !activeWindows.empty();
++}
++
++// Skips the whole ImGui frame while the overlay is invisible
++static bool skipFrame(GameWindow* window) {
++    // ImGui needs some more frames after the last window closed to release mouse and keyboard
++    static int idleFrames = 0;
++    if(isOverlayActive(window)) {
++        idleFrames = 0;
++        return false;
++    }
++    // SettingsDirtyTimer: imgui.ini (window positions) is only written by a frame, some seconds after the last change
++    if(idleFrames < 3 || sharedInputState.wantCaptureMouse || sharedInputState.wantCaptureKeyboard || sharedInputState.wantTextInput ||
++       ImGui::GetCurrentContext()->SettingsDirtyTimer > 0.0f) {
++        idleFrames++;
++        return false;
++    }
++    // Input of skipped frames must not show up in the next visible one
++    mouseOnY0Since = std::chrono::high_resolution_clock::now();
++    sharedInputState.mouseWheelUpdated = false;
++    if(sharedInputState.textInputUpdated.load()) {
++        std::lock_guard<std::mutex> lock(sharedInputState.textInputMutex);
++        sharedInputState.textInputBuffer.clear();
++        sharedInputState.textInputUpdated = false;
++    }
++    // Keep the clock running, else the first visible frame counts the whole pause as one frame (wrong FPS in the HUD)
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    g_Time = (double)ts.tv_sec + (ts.tv_nsec / 1000000000.0);
++    return true;
++}
++
+ void ImGuiUIDrawFrame(GameWindow* window) {
+-    if(!Settings::enable_imgui.value_or(allowGPU) || !glViewport) {
++    if(!Settings::enable_imgui.value_or(allowGPU) || !glViewport || skipFrame(window)) {
+         return;
+     }
+     bool reloadFont = false;
+@@ -592,10 +656,7 @@ void ImGuiUIDrawFrame(GameWindow* window) {
+     sharedInputState.wantTextInput = io.WantTextInput;
+     sharedInputState.wantCaptureMouse = io.WantCaptureMouse;
+     sharedInputState.wantCaptureKeyboard = io.WantCaptureKeyboard;
+-    static auto showMenuBar = true;
+-    static auto menuFocused = false;
+     auto now = std::chrono::high_resolution_clock::now();
+-    static auto mouseOnY0Since = now;
+     bool showMenuBarViaMouse = false;
+     if(io.MousePos.y) {
+         mouseOnY0Since = now;
+@@ -604,10 +665,6 @@ void ImGuiUIDrawFrame(GameWindow* window) {
+         showMenuBarViaMouse = secs >= 500;
+     }
+     auto autoShowMenubar = (!window->getFullscreen() || showMenuBarViaMouse || menuFocused);
+-    static auto showFilePicker = false;
+-    static auto show_demo_window = false;
+-    static auto show_confirm_popup = false;
+-    static auto show_about = false;
+     auto wantfocusnextframe = Settings::menubarFocusKey == "alt" && ImGui::IsKeyPressed(ImGuiKey_ModAlt) || Settings::menubarFocusKey == "shift+m+p" && ImGui::IsKeyPressed(ImGuiKey_LeftShift) && ImGui::IsKeyPressed(ImGuiKey_M) && ImGui::IsKeyPressed(ImGuiKey_P);
+     if(wantfocusnextframe) {
+         ImGui::SetNextFrameWantCaptureKeyboard(true);
+diff --git a/src/main.cpp b/src/main.cpp
+index fcd6404..d2e3ca1 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -121,6 +121,8 @@ static void saveOptions(properties::property_list& properties) {
+ void readOptions();
+ 
+ int main(int argc, char* argv[]) {
++    // Build id of the Lumen engine for mods (getenv); unset in engines before it. Bump it with every engine release.
++    setenv("LUMEN_ENGINE_VERSION", "1", 1);
+     if(argc == 2 && argv[1][0] != '-') {
+         Log::info("Sendfile", "sending file");
+         simpleipc::client::service_client sc(PathHelper::getPrimaryDataDirectory() + "file_handler");
