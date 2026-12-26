@@ -56,6 +56,12 @@
     },
     {
       "type": "patch",
+      "path": "audio-stop.patch",
+      "strip-components": 1,
+      "dest": "mcpelauncher-client"
+    },
+    {
+      "type": "patch",
       "path": "mimalloc.patch",
       "strip-components": 1
     },

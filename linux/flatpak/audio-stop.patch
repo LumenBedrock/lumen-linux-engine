@@ -1,0 +1,37 @@
+diff --git a/src/fake_audio.cpp b/src/fake_audio.cpp
+index 3a3bed7..b8eb150 100644
+--- a/src/fake_audio.cpp
++++ b/src/fake_audio.cpp
+@@ -41,10 +41,11 @@ void FakeAudio::initHybrisHooks(std::unordered_map<std::string, void *> &syms) {
+     syms["AAudioStream_getBufferSizeInFrames"] = (void *)+[](FakeAudioStream *_Nonnull stream) -> int32_t {
+         return stream->bufferSize;
+     };
+-    syms["AAudioStream_close"] = (void *)+[](FakeAudioStream *_Nonnull stream) {
++    syms["AAudioStream_close"] = (void *)+[](FakeAudioStream *_Nonnull stream) -> aaudio_result_t {
+         free(stream->audioBuffer);
+         stream->audioBuffer = NULL;
+         stream->audioBufferSize = 0;
++        return AAUDIO_OK;
+     };
+     syms["AAudioStreamBuilder_setDirection"] = (void *)+[](AAudioStreamBuilder *_Nonnull builder, aaudio_direction_t direction) {
+     };
+@@ -61,10 +62,18 @@ void FakeAudio::initHybrisHooks(std::unordered_map<std::string, void *> &syms) {
+     };
+     syms["AAudioStreamBuilder_delete"] = (void *)+[]() {
+     };
+-    syms["AAudioStream_requestStop"] = (void *)+[](FakeAudioStream *_Nonnull stream) {
++    syms["AAudioStream_requestStop"] = (void *)+[](FakeAudioStream *_Nonnull stream) -> aaudio_result_t {
+         SDL_AudioStream *s = stream->s;
+         stream->s = NULL;
+         SDL_DestroyAudioStream(s);
++        return AAUDIO_OK;
++    };
++    // FMOD calls this unchecked after requestStop, until the next state is STOPPED; requestStop is already done when it returns
++    syms["AAudioStream_waitForStateChange"] = (void *)+[](FakeAudioStream *_Nonnull stream, aaudio_stream_state_t inputState, aaudio_stream_state_t *_Nullable nextState, int64_t timeoutNanoseconds) -> aaudio_result_t {
++        if(nextState != NULL) {
++            *nextState = AAUDIO_STREAM_STATE_STOPPED;
++        }
++        return AAUDIO_OK;
+     };
+     syms["AAudioStream_getBufferCapacityInFrames"] = (void *)+[](FakeAudioStream *_Nonnull stream) -> int32_t {
+         return stream->bufferCap;

@@ -129,7 +129,7 @@ index fcd6404..d2e3ca1 100644
  
  int main(int argc, char* argv[]) {
 +    // Build id of the Lumen engine for mods (getenv); unset in engines before it. Bump it with every engine release.
-+    setenv("LUMEN_ENGINE_VERSION", "1", 1);
++    setenv("LUMEN_ENGINE_VERSION", "2", 1);
      if(argc == 2 && argv[1][0] != '-') {
          Log::info("Sendfile", "sending file");
          simpleipc::client::service_client sc(PathHelper::getPrimaryDataDirectory() + "file_handler");

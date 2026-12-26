@@ -18,6 +18,7 @@ All in `linux/flatpak/`:
 | `overlay-and-version.patch` | no work for the engine's overlay while nothing of it is visible; sets `LUMEN_ENGINE_VERSION` for mods |
 | `mouse-side-buttons.patch` | the side buttons of the mouse reach the game |
 | `keyboard-layout-chat.patch` | typed characters follow the keyboard layout |
+| `audio-stop.patch` | stopping and closing the sound output answers the game properly, so that leaving the game no longer crashes now and then |
 
 In our tests (standing still, menu bar off) this gave 4 to 5% more FPS than the same engine without the first two patches. While
 flying the difference was too small to measure.
